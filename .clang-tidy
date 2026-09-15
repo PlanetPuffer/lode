@@ -1,0 +1,18 @@
+---
+Checks: >
+  bugprone-*,
+  performance-*,
+  portability-*,
+  readability-*,
+  cppcoreguidelines-*,
+  modernize-*,
+  -bugprone-easily-swappable-parameters,
+  -readability-magic-numbers,
+  -cppcoreguidelines-avoid-magic-numbers,
+  -cppcoreguidelines-pro-bounds-pointer-arithmetic,
+  -cppcoreguidelines-pro-type-reinterpret-cast,
+  -modernize-use-trailing-return-type
+
+WarningsAsErrors: 'bugprone-*,performance-*'
+HeaderFilterRegex: '(include/lode|src)/.*'
+FormatStyle: file

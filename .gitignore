@@ -1,0 +1,27 @@
+# Design documentation — local working record, not published
+docs/
+
+# Build output
+build/
+cmake-build-*/
+out/
+
+# Benchmark data and results
+bench/data/
+bench/results/
+
+# Fuzzing artifacts
+crash-*
+leak-*
+timeout-*
+oom-*
+fuzz-*.log
+
+# Editors / tooling
+.vscode/
+.idea/
+.cache/
+compile_commands.json
+
+# macOS
+.DS_Store
