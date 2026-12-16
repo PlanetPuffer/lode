@@ -47,6 +47,8 @@ endif()
 
 # --- library ------------------------------------------------------------------
 add_library(lode
+    src/bitio/bit_reader.cpp
+    src/bitio/bit_writer.cpp
     src/version.cpp)
 
 add_library(lode::lode ALIAS lode)

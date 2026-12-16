@@ -9,8 +9,13 @@ set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(googletest)
 
 add_executable(lode_tests
+    property/test_bitio_roundtrip.cpp
+    unit/test_bitio.cpp
     unit/test_status.cpp
     unit/test_version.cpp)
+
+# Codecs and bit I/O are internal: tests reach them through src/, which is not installed.
+target_include_directories(lode_tests PRIVATE ${PROJECT_SOURCE_DIR}/src)
 
 target_link_libraries(lode_tests
     PRIVATE lode::lode lode_warnings GTest::gtest_main)
