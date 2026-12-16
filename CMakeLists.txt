@@ -17,6 +17,7 @@ endif()
 option(LODE_BUILD_TESTS "Build the test suite"            ON)
 option(LODE_ASAN        "Enable AddressSanitizer + UBSan" OFF)
 option(LODE_TSAN        "Enable ThreadSanitizer"          OFF)
+option(LODE_BUILD_FUZZ  "Build libFuzzer targets (clang)" OFF)
 
 # --- warnings -----------------------------------------------------------------
 # -Wconversion is deliberately on. This project is bit manipulation end to end,
@@ -45,6 +46,17 @@ if(LODE_TSAN)
     target_link_options(lode_sanitizers INTERFACE -fsanitize=thread)
 endif()
 
+# --- fuzzing ------------------------------------------------------------------
+# libFuzzer ships with clang only (and not with Apple clang: use Homebrew LLVM on
+# macOS). The library is instrumented for coverage feedback; each fuzz target
+# links the libFuzzer driver itself.
+if(LODE_BUILD_FUZZ)
+    if(NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+        message(FATAL_ERROR "LODE_BUILD_FUZZ requires clang")
+    endif()
+    target_compile_options(lode_sanitizers INTERFACE -fsanitize=fuzzer-no-link)
+endif()
+
 # --- library ------------------------------------------------------------------
 add_library(lode
     src/bitio/bit_reader.cpp
@@ -66,4 +78,8 @@ target_link_libraries(lode PRIVATE lode_warnings PUBLIC lode_sanitizers)
 if(LODE_BUILD_TESTS)
     enable_testing()
     add_subdirectory(tests)
+endif()
+
+if(LODE_BUILD_FUZZ)
+    add_subdirectory(tests/fuzz)
 endif()
