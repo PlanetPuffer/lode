@@ -9,6 +9,7 @@ set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(googletest)
 
 add_executable(lode_tests
+    unit/test_status.cpp
     unit/test_version.cpp)
 
 target_link_libraries(lode_tests
