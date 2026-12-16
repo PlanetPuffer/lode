@@ -6,9 +6,10 @@ telemetry.
 [![CI](https://github.com/PlanetPuffer/lode/actions/workflows/ci.yml/badge.svg)](https://github.com/PlanetPuffer/lode/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-> **Status: in development.** Phase 0 of 8 complete — build, CI, and test
-> infrastructure. The codecs are next. Roadmap and current state are below; this
-> README is kept honest about what does and does not exist yet.
+> **Status: in development.** Phases 0–1 of 8 complete — build and CI, then the
+> bit I/O layer and both codecs with property tests, fuzzers, and a measured
+> microbenchmark. The write path is next. Roadmap and current state are below;
+> this README is kept honest about what does and does not exist yet.
 
 ---
 
@@ -77,9 +78,80 @@ cd build && ctest --output-on-failure
 Requires CMake ≥ 3.24 and a C++20 compiler (gcc 13+, clang 16+, Apple clang 15+).
 Linux and macOS. Windows is not targeted.
 
+Fuzzers need clang with libFuzzer, which Apple clang lacks; on macOS use Homebrew
+LLVM (`CC=$(brew --prefix llvm)/bin/clang CXX=$(brew --prefix llvm)/bin/clang++`).
+
+```bash
+cmake -B build-fuzz -DCMAKE_BUILD_TYPE=Debug -DLODE_ASAN=ON -DLODE_BUILD_FUZZ=ON
+cmake --build build-fuzz -j
+build-fuzz/tests/fuzz/lode_fuzz_value_decoder -max_total_time=60 new/ tests/fuzz/corpus/value_decoder
+```
+
+The codec microbenchmark builds in Release with sanitizers off:
+
+```bash
+cmake -B build-bench -DCMAKE_BUILD_TYPE=Release -DLODE_BUILD_BENCH=ON
+cmake --build build-bench -j && build-bench/bench/lode_bench_codec
+```
+
 ## Benchmarks
 
-*Not yet measured.* This section fills in at Phase 5 with results on the UCI
+### Codec microbenchmark (Phase 1)
+
+Synthetic series, one 4,096-point block per run (the segment block size), Release
+build, Apple M2 Pro, macOS 15.6. Throughput is the median of 7 repetitions; the
+coefficient of variation was under 4% on every row. Bits per point depends only on
+the data and the codec, so it does not vary between runs. Raw storage is 64 bits
+for each column.
+
+**Timestamps** — delta-of-delta
+
+| Series | bits / timestamp | encode (M points/s) | decode (M points/s) |
+|---|---:|---:|---:|
+| 1 Hz, perfectly regular | **1.02** | 274 | 227 |
+| 1 Hz, 1 ms (σ) jitter | 16.86 | 103 | 59 |
+| 1 Hz, 1 ms jitter, 1% chance of a 1–600 s outage | 18.00 | 100 | 58 |
+
+**Values** — Gorilla XOR
+
+| Series | bits / value | encode (M points/s) | decode (M points/s) |
+|---|---:|---:|---:|
+| Constant | **1.02** | 269 | 242 |
+| Setpoint held 1–300 s, then stepped | **1.09** | 263 | 240 |
+| Linear ramp, +0.25 per point | 11.33 | 87 | 84 |
+| Random walk at 0.1 resolution | 42.18 | 56 | 51 |
+| Same walk, 5% of readings NaN | 52.44 | 51 | 47 |
+| Sine at full double precision | 54.13 | 47 | 48 |
+| Gaussian noise | 57.01 | 47 | 47 |
+| Alternating `DBL_MAX` / `-denorm_min` (worst case) | 65.00 | 42 | 44 |
+
+What the numbers say, the unfavourable parts included:
+
+- **The best cases are as designed.** A regular clock and a held value each cost
+  about one bit per point.
+- **Jitter costs about 17 bits per timestamp.** With 1 ms of jitter on every
+  sample, almost every delta-of-delta lands in the 14-bit bucket. That is 3.8×
+  smaller than raw, and the rescaled buckets avoid the 32-bit escape the paper's
+  widths would hit, but it is far from one bit. A source that stamps readings at
+  scan time pays this.
+- **Decimal readings are Gorilla's weak spot.** 75.3 has no exact binary form, so
+  two readings 0.1 apart differ across most of the mantissa: 42 bits each.
+- **One NaN taxes the rest of the block.** A NaN widens the reusable window to
+  62 bits. The encoder reuses any window the next XOR fits inside, so every
+  changed value after that costs 64 bits instead of about 49, until the block
+  ends. That is the 10-bit gap between the two random-walk rows. The fix is an
+  encoder-only change (open a new window whenever it is cheaper) that needs no
+  format change; it is deliberately not part of this phase, so it can land as
+  its own measured before-and-after.
+- **Noise does not compress**, and the alternating worst case comes out larger
+  than raw, as the spec predicted.
+
+The ~1.4 bytes/point hypothesis below holds only for held or stepped values on a
+regular clock. Whether real telemetry looks like that is Phase 8's question.
+
+### Full benchmark (Phase 8)
+
+*Not yet measured.* This section fills in at Phase 8 with results on the UCI
 "Individual household electric power consumption" dataset — 2,075,259 real
 one-minute meter readings — against SQLite, raw binary, and gzip baselines.
 
@@ -99,8 +171,8 @@ numbers will be measured, not predicted.
 | Phase | Scope | Status |
 |---|---|---|
 | 0 | Build, CI, tooling | ✅ Complete |
-| 1 | Bit I/O, timestamp + value codecs, fuzzing | ⬜ Next |
-| 2 | WAL, memtable, crash recovery | ⬜ |
+| 1 | Bit I/O, timestamp + value codecs, fuzzing | ✅ Complete |
+| 2 | WAL, memtable, crash recovery | ⬜ Next |
 | 3 | Segment format, block index, parser fuzzing | ⬜ |
 | 4 | Manifest, snapshots, merge iterator, public API | ⬜ |
 | 5 | Compaction | ⬜ |
