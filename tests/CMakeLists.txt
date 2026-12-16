@@ -10,8 +10,10 @@ FetchContent_MakeAvailable(googletest)
 
 add_executable(lode_tests
     property/test_bitio_roundtrip.cpp
+    property/test_timestamp_roundtrip.cpp
     unit/test_bitio.cpp
     unit/test_status.cpp
+    unit/test_timestamp_codec.cpp
     unit/test_version.cpp)
 
 # Codecs and bit I/O are internal: tests reach them through src/, which is not installed.
