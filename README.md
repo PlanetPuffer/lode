@@ -116,13 +116,13 @@ for each column.
 
 | Series | bits / value | encode (M points/s) | decode (M points/s) |
 |---|---:|---:|---:|
-| Constant | **1.02** | 269 | 242 |
-| Setpoint held 1–300 s, then stepped | **1.09** | 263 | 240 |
-| Linear ramp, +0.25 per point | 11.33 | 87 | 84 |
-| Random walk at 0.1 resolution | 42.18 | 56 | 51 |
-| Same walk, 5% of readings NaN | 52.44 | 51 | 47 |
-| Sine at full double precision | 54.13 | 47 | 48 |
-| Gaussian noise | 57.01 | 47 | 47 |
+| Constant | **1.02** | 274 | 243 |
+| Setpoint held 1–300 s, then stepped | **1.09** | 271 | 236 |
+| Linear ramp, +0.25 per point | 11.33 | 87 | 82 |
+| Random walk at 0.1 resolution | 40.38 | 55 | 53 |
+| Same walk, 5% of readings NaN | 42.90 | 48 | 47 |
+| Sine at full double precision | 49.62 | 45 | 45 |
+| Gaussian noise | 56.71 | 45 | 44 |
 | Alternating `DBL_MAX` / `-denorm_min` (worst case) | 65.00 | 42 | 44 |
 
 What the numbers say, the unfavourable parts included:
@@ -135,14 +135,17 @@ What the numbers say, the unfavourable parts included:
   widths would hit, but it is far from one bit. A source that stamps readings at
   scan time pays this.
 - **Decimal readings are Gorilla's weak spot.** 75.3 has no exact binary form, so
-  two readings 0.1 apart differ across most of the mantissa: 42 bits each.
-- **One NaN taxes the rest of the block.** A NaN widens the reusable window to
-  62 bits. The encoder reuses any window the next XOR fits inside, so every
-  changed value after that costs 64 bits instead of about 49, until the block
-  ends. That is the 10-bit gap between the two random-walk rows. The fix is an
-  encoder-only change (open a new window whenever it is cheaper) that needs no
-  format change; it is deliberately not part of this phase, so it can land as
-  its own measured before-and-after.
+  two readings 0.1 apart differ across most of the mantissa: 40 bits each.
+- **A NaN costs its own two transitions, not the rest of the block.** A NaN
+  differs from a reading in almost every bit, so the change into it and back out
+  each open a window of about 62 bits. The paper's encoder then reuses that wide
+  window for every later value it fits, which cost this series 52.44 bits per
+  value. This encoder reuses a window only when that costs no more than opening
+  one fitted to the change (11 header bits plus its width), so after a NaN the
+  window narrows again. The NaN series now costs 2.5 bits more than the clean
+  walk, against 10 before. The rule also takes 4.5 bits off the sine series and
+  1.8 off the walk. It is decided in the encoder alone: the stream format and
+  the decoder are unchanged.
 - **Noise does not compress**, and the alternating worst case comes out larger
   than raw, as the spec predicted.
 

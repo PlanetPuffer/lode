@@ -177,6 +177,53 @@ TEST(ValueCodec, XorOutsideTheCurrentWindowOpensANewOne) {
     expect_bit_exact_round_trip({a, b, wider_left, wider_right});
 }
 
+// The control bits the encoder wrote for the third value of a stream whose
+// second value cost `second_bits`.
+std::uint64_t third_value_control(const BitWriter& w, unsigned second_bits) {
+    BitReader r(w.bytes());
+    (void)r.read(64);
+    (void)r.read(second_bits);
+    return r.read(2);
+}
+
+// Reusing a window costs 2 + its length; a new one costs 2 + 5 + 6 + the
+// XOR's own length. Reuse wins a tie, so a 19-bit window still carries an
+// 8-bit XOR: 21 bits either way.
+TEST(ValueCodec, ReuseWinsATieWithANewWindow) {
+    const double a = from_bits(0);
+    const double b = from_bits(0x07FF'FF00'0000'0000);  // XOR: 5 leading, 40 trailing, 19 long
+    const double c = from_bits(0x07FF'FF00'0000'0000 ^ 0x0000'FF00'0000'0000);  // 8 long
+    const BitWriter w = encode({a, b, c});
+    EXPECT_EQ(w.bit_size(), 64U + (2U + 5U + 6U + 19U) + (2U + 19U));
+    EXPECT_EQ(third_value_control(w, 2 + 5 + 6 + 19), 0b10U);
+    expect_bit_exact_round_trip({a, b, c});
+}
+
+// One bit wider and reuse is the dearer path, so the encoder opens a window
+// fitted to the XOR even though the XOR lies inside the current one.
+TEST(ValueCodec, WindowTooWideToBeWorthReusingIsReplaced) {
+    const double a = from_bits(0);
+    const double b = from_bits(0x0FFF'FF00'0000'0000);  // XOR: 4 leading, 40 trailing, 20 long
+    const double c = from_bits(0x0FFF'FF00'0000'0000 ^ 0x0000'FF00'0000'0000);  // 8 long
+    const BitWriter w = encode({a, b, c});
+    EXPECT_EQ(w.bit_size(), 64U + (2U + 5U + 6U + 20U) + (2U + 5U + 6U + 8U));
+    EXPECT_EQ(third_value_control(w, 2 + 5 + 6 + 20), 0b11U);
+    expect_bit_exact_round_trip({a, b, c});
+}
+
+// A quiet NaN differs from a reading in nearly every bit and leaves a 63-bit
+// window behind. A small change after it must not pay for that whole window.
+TEST(ValueCodec, NanDoesNotLeaveAWideWindowForTheRestOfTheBlock) {
+    const std::uint64_t nan = 0x7FF8'0000'0000'0001;  // XOR with 0: 1 leading, 63 long
+    const double a = from_bits(0);
+    const double b = from_bits(nan);
+    const double c = from_bits(nan ^ 0x0000'FF00'0000'0000);  // XOR: 8 long
+    ASSERT_TRUE(std::isnan(b));
+    const BitWriter w = encode({a, b, c});
+    EXPECT_EQ(w.bit_size(), 64U + (2U + 5U + 6U + 63U) + (2U + 5U + 6U + 8U));
+    expect_bit_exact_round_trip({a, b, c});
+}
+
 TEST(ValueCodec, AlternatingExtremesRoundTrip) {
     std::vector<double> values;
     for (int i = 0; i < 64; ++i) {
