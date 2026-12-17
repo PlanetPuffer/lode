@@ -50,6 +50,7 @@ add_library(lode
     src/bitio/bit_reader.cpp
     src/bitio/bit_writer.cpp
     src/codec/timestamp_codec.cpp
+    src/codec/value_codec.cpp
     src/version.cpp)
 
 add_library(lode::lode ALIAS lode)
