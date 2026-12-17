@@ -24,12 +24,15 @@ inline constexpr unsigned kNoWindow = 64;
 ///   first value   raw bit pattern, 64 bits
 ///   each later    x = bits(vn) ^ bits(vn-1)
 ///     x == 0                        0
-///     x fits the previous window    10 then the window's bits
+///     reuse the previous window     10 then the window's bits
 ///     otherwise                     11, leading zeros (5 bits), window
 ///                                   length (6 bits, 0 meaning 64), window
 ///
-/// The leading-zero count is clamped to 31, the most 5 bits hold; the window
-/// widens to cover the difference. Like the timestamp stream, this one does
+/// The encoder reuses the previous window when x fits inside it and the
+/// window is no wider than x's own window plus the 11 header bits a new one
+/// costs; a tie reuses. The decoder needs no rule: it follows the control
+/// bits. The leading-zero count is clamped to 31, the most 5 bits hold; the
+/// window widens to cover the difference. Like the timestamp stream, this one does
 /// not record its own length: the decoder is bounded by the block's count.
 class ValueEncoder {
   public:

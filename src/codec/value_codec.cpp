@@ -26,12 +26,16 @@ void ValueEncoder::push(double value) {
             const unsigned leading =
                 std::min(static_cast<unsigned>(std::countl_zero(x)), kMaxLeading);
             const auto trailing = static_cast<unsigned>(std::countr_zero(x));
-            if (leading >= leading_ && trailing >= trailing_) {
-                // Every set bit of x lies inside the current window.
+            const unsigned length = 64 - leading - trailing;
+            // Reuse needs every set bit of x inside the current window, and is
+            // taken only when its window bits cost no more than a new window's
+            // header and bits; otherwise one wide XOR (a NaN, say) would set
+            // the price of every later value in the block.
+            const bool fits = leading >= leading_ && trailing >= trailing_;
+            if (fits && 64 - leading_ - trailing_ <= kLeadingBits + kLengthBits + length) {
                 out_->write_bit(false);
                 out_->write(x >> trailing_, 64 - leading_ - trailing_);
             } else {
-                const unsigned length = 64 - leading - trailing;
                 out_->write_bit(true);
                 out_->write(leading, kLeadingBits);
                 // Length is 1..64; 64 does not fit in 6 bits and is stored as 0.
