@@ -37,8 +37,9 @@ jobs:
             echo "CXX=clang++"  >> "$GITHUB_ENV"
           fi
 
+      # The benchmark is built, not run, so it keeps compiling under -Werror everywhere.
       - name: Configure
-        run: cmake -B build -DCMAKE_BUILD_TYPE=${{ matrix.build_type }}
+        run: cmake -B build -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} -DLODE_BUILD_BENCH=ON
 
       - name: Build
         run: cmake --build build -j
@@ -113,5 +114,5 @@ jobs:
 
       - name: Check formatting
         run: |
-          find include src tests -name '*.hpp' -o -name '*.cpp' \
+          find include src tests bench -name '*.hpp' -o -name '*.cpp' \
             | xargs clang-format --dry-run --Werror --style=file

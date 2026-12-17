@@ -18,6 +18,7 @@ option(LODE_BUILD_TESTS "Build the test suite"            ON)
 option(LODE_ASAN        "Enable AddressSanitizer + UBSan" OFF)
 option(LODE_TSAN        "Enable ThreadSanitizer"          OFF)
 option(LODE_BUILD_FUZZ  "Build libFuzzer targets (clang)" OFF)
+option(LODE_BUILD_BENCH "Build the codec microbenchmark"  OFF)
 
 # --- warnings -----------------------------------------------------------------
 # -Wconversion is deliberately on. This project is bit manipulation end to end,
@@ -82,4 +83,8 @@ endif()
 
 if(LODE_BUILD_FUZZ)
     add_subdirectory(tests/fuzz)
+endif()
+
+if(LODE_BUILD_BENCH)
+    add_subdirectory(bench)
 endif()
