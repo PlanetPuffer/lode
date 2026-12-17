@@ -68,6 +68,43 @@ jobs:
           UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
         run: ctest --output-on-failure
 
+  fuzz:
+    name: Fuzz smoke (60 s per target)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Debug keeps assertions live; -O1 keeps the fuzzer fast enough to explore.
+      - name: Configure
+        env:
+          CC: clang
+          CXX: clang++
+        run: >
+          cmake -B build -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_FLAGS=-O1
+          -DLODE_ASAN=ON -DLODE_BUILD_FUZZ=ON -DLODE_BUILD_TESTS=OFF
+
+      - name: Build
+        run: cmake --build build -j
+
+      # New inputs go to a scratch directory; the committed corpus is read-only seed.
+      - name: Fuzz
+        env:
+          UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+        run: |
+          mkdir -p artifacts
+          for target in bit_reader timestamp_decoder value_decoder; do
+            mkdir -p "work/$target"
+            "build/tests/fuzz/lode_fuzz_$target" -max_total_time=60 -print_final_stats=1 \
+              -artifact_prefix=artifacts/ "work/$target" "tests/fuzz/corpus/$target"
+          done
+
+      - name: Upload crashing inputs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzz-artifacts
+          path: artifacts/
+
   format:
     name: clang-format
     runs-on: ubuntu-latest
